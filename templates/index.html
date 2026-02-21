@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Multi-Language Translator</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@700&family=M+PLUS+Rounded+1c:wght@400&display=swap" rel="stylesheet">
+
+<style>
+:root {
+    --bg: linear-gradient(135deg,#ff9ff3,#f368e0,#a8e6cf);
+    --card: #ffffff;
+    --text: #000;
+    --output: #ffeaa7;
+}
+body.dark {
+    --bg: #121212;
+    --card: #1f1f1f;
+    --text: #fff;
+    --output: #2c2c2c;
+}
+body {
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+    transition: 0.3s;
+}
+.container {
+    max-width: 800px;
+    margin: auto;
+    background: var(--card);
+    padding: 30px;
+    border-radius: 25px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.2);
+}
+.anime-header {
+    text-align: center;
+    font-family: 'Comic Neue';
+    font-size: 2.2em;
+}
+.character {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: #ffeaa7;
+    margin: 20px auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 3em;
+    transition: 0.2s;
+}
+.character.listening {
+    animation: listen 1s infinite;
+}
+.character.speaking {
+    animation: speak 0.4s infinite;
+}
+@keyframes listen {
+    0%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}100%{transform:rotate(-5deg)}
+}
+@keyframes speak {
+    0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}
+}
+textarea {
+    width: 100%;
+    height: 120px;
+    padding: 10px;
+    border-radius: 10px;
+}
+select, button {
+    padding: 8px 15px;
+    margin: 5px;
+    border-radius: 20px;
+    cursor: pointer;
+}
+#outputBox {
+    margin-top: 20px;
+    padding: 20px;
+    background: var(--output);
+    border-radius: 15px;
+    font-size: 1.2em;
+    min-height: 60px;
+}
+.highlight {
+    animation: glow 1.2s infinite alternate;
+}
+@keyframes glow {
+    from { box-shadow: 0 0 10px #ff9ff3; }
+    to { box-shadow: 0 0 20px #ff4757; }
+}
+.actions {
+    text-align:center;
+}
+.toggle {
+    float:right;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<button class="toggle" onclick="toggleDark()">🌙</button>
+
+<h1 class="anime-header">🤖 AI Multi-Language Translator</h1>
+
+<div class="character" id="avatar">😊</div>
+
+<textarea id="inputText" placeholder="Type or use voice..."></textarea>
+
+<div style="text-align:center;">
+<select id="sourceLang"></select>
+<select id="targetLang"></select>
+</div>
+
+<div class="actions">
+<button onclick="startVoice()">🎤 Voice Input</button>
+<button onclick="translateText()">Translate</button>
+<button onclick="speakText()">🔊 Speak</button>
+</div>
+
+<div id="outputBox">Translated text will appear here</div>
+
+<div class="actions">
+<button onclick="copyText()">📋 Copy</button>
+<button onclick="downloadVoice()">🎧 Download Voice</button>
+</div>
+</div>
+
+<script>
+/* ---------- DARK MODE ---------- */
+function toggleDark(){
+    document.body.classList.toggle("dark");
+}
+
+/* ---------- LANGUAGES ---------- */
+const languages = {
+    auto:"Auto", en:"English", hi:"Hindi", fr:"French", es:"Spanish",
+    de:"German", it:"Italian", pt:"Portuguese", ru:"Russian",
+    ja:"Japanese", zh:"Chinese", ko:"Korean", ar:"Arabic",
+    ta:"Tamil", te:"Telugu", mr:"Marathi", bn:"Bengali", ur:"Urdu"
+};
+
+const sourceLang = document.getElementById("sourceLang");
+const targetLang = document.getElementById("targetLang");
+
+for (let k in languages) {
+    sourceLang.innerHTML += `<option value="${k}">${languages[k]}</option>`;
+    if (k !== "auto")
+        targetLang.innerHTML += `<option value="${k}">${languages[k]}</option>`;
+}
+
+sourceLang.value="auto";
+targetLang.value="hi";
+
+/* ---------- VOICE INPUT ---------- */
+let recognition;
+const avatar = document.getElementById("avatar");
+
+if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SR();
+    recognition.onstart = ()=> avatar.classList.add("listening");
+    recognition.onend = ()=> avatar.classList.remove("listening");
+    recognition.onresult = e => {
+        inputText.value = e.results[0][0].transcript;
+    };
+}
+
+function startVoice(){
+    if(!recognition) return alert("Voice not supported");
+    recognition.lang = sourceLang.value;
+    recognition.start();
+}
+
+/* ---------- TRANSLATE ---------- */
+async function translateText(){
+    const text = inputText.value.trim();
+    if(!text) return alert("Enter text");
+
+    outputBox.innerText="Translating...";
+    outputBox.classList.remove("highlight");
+
+    const res = await fetch("/translate",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+            text:text,
+            source_lang:sourceLang.value,
+            target_lang:targetLang.value
+        })
+    });
+
+    const data = JSON.parse(await res.text());
+    outputBox.innerText=data.translated_text || data.error;
+    outputBox.dataset.text=data.translated_text;
+    outputBox.classList.add("highlight");
+}
+
+/* ---------- SPEAK + LIPSYNC ---------- */
+function speakText(){
+    const text = outputBox.dataset.text;
+    if(!text) return;
+
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=targetLang.value;
+    avatar.classList.add("speaking");
+    u.onend=()=>avatar.classList.remove("speaking");
+    speechSynthesis.speak(u);
+}
+
+/* ---------- COPY ---------- */
+function copyText(){
+    navigator.clipboard.writeText(outputBox.dataset.text||"");
+    alert("Copied!");
+}
+
+/* ---------- DOWNLOAD VOICE ---------- */
+async function downloadVoice(){
+    const text = outputBox.dataset.text;
+    if(!text) return;
+
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=targetLang.value;
+
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const recorder=new MediaRecorder(stream);
+    let chunks=[];
+
+    recorder.ondataavailable=e=>chunks.push(e.data);
+    recorder.onstop=()=>{
+        const blob=new Blob(chunks,{type:"audio/webm"});
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(blob);
+        a.download="voice.webm";
+        a.click();
+        stream.getTracks().forEach(t=>t.stop());
+    };
+
+    recorder.start();
+    speechSynthesis.speak(u);
+    setTimeout(()=>recorder.stop(),3000);
+}
+</script>
+
+</body>
+</html>
